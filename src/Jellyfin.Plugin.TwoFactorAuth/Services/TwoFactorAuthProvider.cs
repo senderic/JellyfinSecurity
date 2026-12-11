@@ -195,6 +195,15 @@ public class TwoFactorAuthProvider : IAuthenticationProvider
                 throw new AuthenticationException("Linked Jellyfin account no longer exists.");
             }
 
+            if (consumed.Value.ProviderId == SmsSignInService.BridgeProviderId
+                && (context is null || !BypassEvaluator.IsSecureRequest(context)
+                    || bridgeUser.HasPermission(PermissionKind.IsDisabled)
+                    || bridgeUser.HasPermission(PermissionKind.IsAdministrator)
+                    || await _store.IsLockedOutAsync(bridgeUser.Id).ConfigureAwait(false)))
+            {
+                throw new AuthenticationException("Text-message sign-in is not available for this account.");
+            }
+
             if (!await _allowlist.IsAllowedAsync(bridgeUser.Id, authIp).ConfigureAwait(false))
             {
                 _ipBans.RecordFailure(authIp ?? string.Empty);
@@ -759,7 +768,9 @@ public class TwoFactorAuthProvider : IAuthenticationProvider
             return bypassPluginTwoFa ? "proxy_header" : "proxy_header_primary";
         }
 
-        return (bypassPluginTwoFa ? "oidc:" : "oidc_primary:") + providerId;
+        return providerId == SmsSignInService.BridgeProviderId
+            ? "sms_primary"
+            : (bypassPluginTwoFa ? "oidc:" : "oidc_primary:") + providerId;
     }
 
     internal static void EnsureResolvedUserAvailable(bool providerRequiresResolvedUser, bool userExists)

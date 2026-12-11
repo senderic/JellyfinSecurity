@@ -25,7 +25,7 @@ namespace Jellyfin.Plugin.TwoFactorAuth.Api;
 [ApiController]
 [Route("TwoFactorAuth")]
 [Produces(MediaTypeNames.Application.Json)]
-public class SecurityController : ControllerBase
+public partial class SecurityController : ControllerBase
 {
     // Both OIDC bridges must hand a 2FA response to the existing challenge page.
     // Never trust a response-supplied redirect URL with the challenge token.

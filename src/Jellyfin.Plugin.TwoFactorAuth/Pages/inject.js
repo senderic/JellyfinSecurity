@@ -1467,7 +1467,7 @@
             var qc = document.querySelector('.btnQuick');
             if (!qc || qc.offsetParent === null || !qc.parentNode) return;
             var after = qc;
-            [PROXY_BUTTON_ID, OIDC_BUTTONS_ID, BUTTON_ID, '__twofactor_passkey_btn'].forEach(function (id) {
+            [PROXY_BUTTON_ID, OIDC_BUTTONS_ID, BUTTON_ID, '__twofactor_passkey_btn', '__tfa_sms_btn'].forEach(function (id) {
                 var el = document.getElementById(id);
                 if (!el) return;
                 if (after.nextSibling !== el) { after.parentNode.insertBefore(el, after.nextSibling); }
@@ -1542,6 +1542,20 @@
             var anchorAbove = document.getElementById(BUTTON_ID) || signInBtn;
             addStyles();
             addPasskeyButton(signInBtn, anchorAbove);
+        }
+
+        var smsAvailable = _tfaPublicCfg.smsSignInEnabled && window.isSecureContext;
+        var existingSms = document.getElementById('__tfa_sms_btn');
+        if (!smsAvailable && existingSms) existingSms.remove();
+        if (smsAvailable && !existingSms) {
+            // The portal is a server page outside Jellyfin Web's hash router.
+            var smsLink = document.createElement('a');
+            smsLink.id = '__tfa_sms_btn';
+            smsLink.className = 'raised block emby-button';
+            smsLink.href = withLang(serverUrl('TwoFactorAuth/Login?method=sms'));
+            smsLink.textContent = T('tfa.login.sms_sign_in', 'Sign in with a text message');
+            smsLink.setAttribute('data-i18n-key', 'tfa.login.sms_sign_in');
+            signInBtn.parentNode.appendChild(smsLink);
         }
 
         // [v2.5.16] (#79) optionally relocate the injected links below Quick Connect.

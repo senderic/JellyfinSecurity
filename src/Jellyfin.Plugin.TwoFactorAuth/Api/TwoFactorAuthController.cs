@@ -5095,7 +5095,9 @@ public class TwoFactorAuthController : ControllerBase
             cfg,
             ComputePasswordLoginDisabledForRequest(cfg),
             HeaderSignIn.Available(cfg, rawPeer, Request.Headers),
-            resetLinkBaseKnown: _externalUrls.Resolve() is not null));
+            resetLinkBaseKnown: _externalUrls.Resolve() is not null,
+            smsSignInEnabled: BypassEvaluator.IsSecureRequest(HttpContext)
+                && (HttpContext.RequestServices?.GetService(typeof(SmsSignInService)) as SmsSignInService)?.Enabled == true));
     }
 
     // [#298] When the last setup hint was logged. Anyone can call
@@ -5126,11 +5128,13 @@ public class TwoFactorAuthController : ControllerBase
         Jellyfin.Plugin.TwoFactorAuth.Configuration.PluginConfiguration cfg,
         bool passwordLoginDisabled,
         bool proxySignInAvailable = false,
-        bool resetLinkBaseKnown = true)
+        bool resetLinkBaseKnown = true,
+        bool smsSignInEnabled = false)
     {
         return new
         {
             defaultLanguage = cfg.DefaultLanguage,
+            smsSignInEnabled,
             supportedLanguages = SupportedLanguages,
             // v2.5.0: lets setup.html decide whether to render the per-device
             // indefinite-trust toggle. The server-side endpoints also enforce

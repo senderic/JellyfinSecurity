@@ -987,6 +987,10 @@ Closes the "session permanently 403'd after restart" issue (#52). Before v2.5.7,
 
 ---
 
+## Text-message sign-in
+
+Allow preapproved phone numbers to sign into an existing non-admin Jellyfin profile using a Twilio Verify code. See [Text-message sign-in](docs/sms-sign-in.md) for configuration, Quick Connect, and revocation.
+
 ## 📧 SMTP setup (email OTP)
 
 Email OTP requires SMTP credentials, and so do the alert emails to the admin addresses under **Push Notifications** (#259). Common providers:

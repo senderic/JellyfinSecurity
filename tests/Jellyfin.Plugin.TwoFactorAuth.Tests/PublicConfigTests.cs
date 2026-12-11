@@ -34,6 +34,7 @@ public class PublicConfigTests
             "passwordLoginDisabled",
             "passwordRecoveryEnabled",
             "proxySignInAvailable",
+            "smsSignInEnabled",
             "supportedLanguages",
         };
 
@@ -42,6 +43,16 @@ public class PublicConfigTests
             .OrderBy(n => n, StringComparer.Ordinal);
 
         Assert.Equal(expected, keys);
+    }
+
+    [Fact]
+    public void Sms_sign_in_is_off_by_default_and_reports_its_availability()
+    {
+        Assert.False(Body(new PluginConfiguration()).GetProperty("smsSignInEnabled").GetBoolean());
+
+        var enabled = JsonSerializer.SerializeToElement(
+            TwoFactorAuthController.BuildPublicConfig(new PluginConfiguration(), false, smsSignInEnabled: true));
+        Assert.True(enabled.GetProperty("smsSignInEnabled").GetBoolean());
     }
 
     [Theory]

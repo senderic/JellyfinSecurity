@@ -77,6 +77,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<AppSignInCodeService>();
         serviceCollection.AddSingleton<IpAllowlistService>();
         serviceCollection.AddSingleton<OidcLoginTokenStore>();
+        serviceCollection.AddSingleton<SmsSignInService>();
         // v2.4: HIBP password-breach check. Typed HttpClient gets its own
         // configured client so the 3-second timeout in HibpService doesn't
         // bleed into other Jellyfin HTTP calls.

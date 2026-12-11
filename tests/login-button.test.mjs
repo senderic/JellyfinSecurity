@@ -21,7 +21,7 @@ const PASSKEY_BUTTON_ID = '__twofactor_passkey_btn';
 // A minimal DOM that upgrades elements the way jellyfin-web's emby-button.js
 // does: an inserted <a is="emby-linkbutton"> gains the emby-button class and a
 // click listener that hands its href to appRouter.show unless it is "#".
-function createPage({tv = false, username = '', cfg = {}, existingPasskeyButton = false} = {}) {
+function createPage({tv = false, username = '', cfg = {}, existingPasskeyButton = false, secure = true} = {}) {
     const routed = [];
     const assigned = [];
     const children = [];
@@ -89,7 +89,7 @@ function createPage({tv = false, username = '', cfg = {}, existingPasskeyButton 
     };
     const context = {
         document,
-        window: {location: {assign: url => assigned.push(url)}, isSecureContext: true, PublicKeyCredential: function () {}},
+        window: {location: {assign: url => assigned.push(url)}, isSecureContext: secure, PublicKeyCredential: function () {}},
         BUTTON_ID: '__twofactor_login_btn',
         _tfaPublicCfg: {hideBuiltInTwoFactorButton: false, hideBuiltInPasskeyButton: true, ...cfg},
         isLoginPage: () => true,
@@ -104,7 +104,8 @@ function createPage({tv = false, username = '', cfg = {}, existingPasskeyButton 
     runInNewContext(`${source}\n${passkeyButtonSource}\naddLoginButton();`, context);
     const button = document.getElementById('__twofactor_login_btn');
     assert(button, 'addLoginButton must insert the 2FA button');
-    return {button, routed, assigned, passkeyButton: document.getElementById(PASSKEY_BUTTON_ID)};
+    return {button, routed, assigned, passkeyButton: document.getElementById(PASSKEY_BUTTON_ID),
+        smsButton: document.getElementById('__tfa_sms_btn')};
 }
 
 for (const username of ['', 'admin']) {
@@ -117,6 +118,19 @@ for (const username of ['', 'admin']) {
         assert.deepEqual(assigned, [portal]);
     });
 }
+
+test('the SMS sign-in button opens the plugin portal outside the Jellyfin router', () => {
+    const {smsButton, routed, assigned} = createPage({cfg: {smsSignInEnabled: true}});
+    assert(smsButton);
+    smsButton.click();
+    assert.deepEqual(routed, []);
+    assert.deepEqual(assigned, [ORIGIN + '/TwoFactorAuth/Login?method=sms&lang=fr']);
+});
+
+test('the SMS sign-in button needs both server opt-in and a secure context', () => {
+    assert.equal(createPage().smsButton, null);
+    assert.equal(createPage({cfg: {smsSignInEnabled: true}, secure: false}).smsButton, null);
+});
 
 test('the 2FA button keeps the classes that render it like the sign-in button', () => {
     const {button} = createPage();

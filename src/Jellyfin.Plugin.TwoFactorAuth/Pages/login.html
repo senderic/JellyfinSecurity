@@ -101,6 +101,8 @@
         .tfa-lang-picker-wrap select:focus { outline: none; }
         .tfa-lang-picker-wrap select option { background: #1a1a1a; color: #ddd; }
         .tfa-lang-picker-wrap select option:checked { background: #00a4dc; color: #fff; }
+        #smsSignIn { margin-top: 24px; }
+        #smsSignIn [hidden], #smsSignIn[hidden] { display: none; }
     </style>
 </head>
 <body class="tfa-page tfa-page-login">
@@ -128,6 +130,15 @@
         </label>
 
         <button id="btnLogin" data-i18n-key="tfa.login.btn_signin">Sign In</button>
+
+        <form id="smsSignIn" hidden>
+            <label for="smsPhone" data-i18n-key="tfa.login.sms_phone">Phone number with country code</label>
+            <input id="smsPhone" type="tel" autocomplete="tel" maxlength="16" placeholder="+15550100123" required />
+            <label for="smsCode" id="smsCodeLabel" data-i18n-key="tfa.login.sms_code" hidden>Text-message code</label>
+            <input id="smsCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" hidden />
+            <button id="smsSubmit" type="submit" data-i18n-key="tfa.login.sms_send">Text me a code</button>
+            <p id="smsNotice" role="status" class="hint"></p>
+        </form>
 
         <p class="hint">
             <span data-i18n-key="tfa.login.hint_no_2fa">Don't have 2FA yet?</span> <a href="Setup" data-i18n-key="tfa.login.hint_setup_link">Set it up here</a><br>
@@ -421,6 +432,19 @@
             lockoutTimer = setInterval(tick, 1000);
         }
 
+        function browserDeviceId() {
+            var deviceId = localStorage.getItem('_deviceId2');
+            if (!deviceId) {
+                // Generate once, persist. Matches the scheme Jellyfin Web uses.
+                deviceId = (crypto.getRandomValues
+                    ? Array.from(crypto.getRandomValues(new Uint8Array(16)))
+                        .map(function(b){return b.toString(16).padStart(2,'0');}).join('')
+                    : String(Date.now()) + Math.random().toString(36).slice(2));
+                localStorage.setItem('_deviceId2', deviceId);
+            }
+            return deviceId;
+        }
+
         document.getElementById('btnLogin').addEventListener('click', function() {
             var username = document.getElementById('username').value.trim();
             var password = document.getElementById('password').value;
@@ -445,15 +469,7 @@
             // deviceId this browser will use on subsequent API calls. Without
             // this, server creates a random-id session, browser has a
             // different id, browser's calls get blocked, we loop.
-            var deviceId = localStorage.getItem('_deviceId2');
-            if (!deviceId) {
-                // Generate once, persist. Matches the scheme Jellyfin Web uses.
-                deviceId = (crypto.getRandomValues
-                    ? Array.from(crypto.getRandomValues(new Uint8Array(16)))
-                        .map(function(b){return b.toString(16).padStart(2,'0');}).join('')
-                    : String(Date.now()) + Math.random().toString(36).slice(2));
-                localStorage.setItem('_deviceId2', deviceId);
-            }
+            var deviceId = browserDeviceId();
             var deviceName = 'Jellyfin Web';
             var headers = {
                 'Content-Type': 'application/json',
@@ -518,6 +534,77 @@
                 showError(_tr('tfa.login.error_network', 'Network error. Check your connection and try again.'));
             });
         });
+
+        (async function setupSmsSignIn() {
+            if (!window.isSecureContext) return;
+            var form = document.getElementById('smsSignIn');
+            try {
+                var config = await fetch(window.tfaUrl('TwoFactorAuth/public-config'));
+                if (!config.ok || !(await config.json()).smsSignInEnabled) return;
+            } catch (err) { return; }
+
+            var phone = document.getElementById('smsPhone');
+            var code = document.getElementById('smsCode');
+            var button = document.getElementById('smsSubmit');
+            var notice = document.getElementById('smsNotice');
+            var challengeId = '';
+            form.hidden = false;
+            if (new URLSearchParams(window.location.search).get('method') === 'sms') phone.focus();
+
+            async function post(path, body, auth) {
+                var headers = { 'Content-Type': 'application/json' };
+                if (auth) headers.Authorization = headers['X-Emby-Authorization'] = auth;
+                var response = await fetch(window.tfaUrl(path), {
+                    method: 'POST', headers: headers, body: JSON.stringify(body)
+                });
+                if (!response.ok) throw new Error('Sign-in request failed');
+                return response.json();
+            }
+
+            phone.addEventListener('input', function() {
+                challengeId = '';
+                code.value = '';
+                code.hidden = true;
+                code.required = false;
+                document.getElementById('smsCodeLabel').hidden = true;
+                notice.textContent = '';
+                button.dataset.i18nKey = 'tfa.login.sms_send';
+                button.textContent = _tr('tfa.login.sms_send', 'Text me a code');
+            });
+
+            form.addEventListener('submit', async function(event) {
+                event.preventDefault();
+                clearError();
+                button.disabled = true;
+                phone.readOnly = true;
+                try {
+                    if (!challengeId) {
+                        var started = await post('TwoFactorAuth/Sms/Start', { phone: phone.value.trim() });
+                        challengeId = started.challengeId;
+                        code.hidden = false;
+                        code.required = true;
+                        document.getElementById('smsCodeLabel').hidden = false;
+                        button.dataset.i18nKey = 'tfa.login.sms_verify';
+                        button.textContent = _tr('tfa.login.sms_verify', 'Verify code and sign in');
+                        notice.textContent = _tr('tfa.login.sms_notice', 'If the number is eligible, a text message will arrive shortly.');
+                        code.focus();
+                        return;
+                    }
+
+                    var proof = await post('TwoFactorAuth/Sms/Verify', { challengeId: challengeId, code: code.value.trim() });
+                    var deviceId = browserDeviceId().replace(/[^A-Za-z0-9_-]/g, '');
+                    var auth = 'MediaBrowser Client="Jellyfin Web", Device="Browser", DeviceId="' + deviceId + '", Version="1.0.0"';
+                    var result = await post('Users/AuthenticateByName', { Username: proof.username, Pw: proof.token }, auth);
+                    await storeCredentials(result);
+                    window.location.href = window.tfaUrl('web/index.html');
+                } catch (err) {
+                    showError(_tr('tfa.login.sms_error', 'Text-message sign-in failed. Try again or change the phone number to request a new code.'));
+                } finally {
+                    button.disabled = false;
+                    phone.readOnly = false;
+                }
+            });
+        })();
 
         function checkLowRecoveryCodes(authData) {
             return fetch(window.tfaUrl('TwoFactorAuth/RecoveryCodes/Status'), {
